@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Career Probability Analyzer</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Inter, sans-serif
+        }
+
+        body {
+            display: flex;
+            height: 100vh;
+            background: #0f172a;
+            color: #fff
+        }
+
+        .sidebar {
+            width: 240px;
+            background: #111827;
+            padding: 20px;
+        }
+
+        .sidebar h2 {
+            color: #38bdf8;
+            margin-bottom: 20px
+        }
+
+        .sidebar button {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 8px;
+            background: none;
+            border: none;
+            color: #ccc;
+            text-align: left;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .sidebar button:hover,
+        .active {
+            background: #1f2937;
+            color: #fff;
+        }
+
+        .main {
+            flex: 1;
+            padding: 25px;
+            overflow-y: auto
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 14px;
+            margin-bottom: 20px;
+        }
+
+        textarea,
+        input {
+            width: 100%;
+            padding: 10px;
+            border-radius: 8px;
+            background: #334155;
+            border: none;
+            color: #fff;
+            margin-top: 10px;
+        }
+
+        button.primary {
+            background: #38bdf8;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+            margin-top: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            color: #000;
+        }
+
+        .hidden {
+            display: none
+        }
+
+        .skill {
+            display: inline-block;
+            background: #ef4444;
+            padding: 6px 10px;
+            border-radius: 6px;
+            margin: 5px 5px 0 0;
+            font-size: 12px;
+        }
+
+        .bar {
+            height: 12px;
+            background: #334155;
+            border-radius: 8px;
+            margin-top: 6px;
+        }
+
+        .bar-fill {
+            height: 100%;
+            background: #22c55e;
+            border-radius: 8px;
+        }
+
+        .job-card {
+            background: #0f172a;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="sidebar">
+        <h2>SATYA</h2>
+        <button class="nav active" data-target="dashboard">Analyze</button>
+        <button class="nav" data-target="roles">Role Probability</button>
+        <button class="nav" data-target="skills">Missing Skills</button>
+        <button class="nav" data-target="improve">Improvement Plan</button>
+        <button class="nav" data-target="jobs">Recommended Jobs</button>
+    </div>
+
+    <div class="main">
+
+        <!-- ANALYSIS -->
+        <div id="dashboard" class="section">
+            <div class="card">
+                <h3>Enter Your Skills</h3>
+                <textarea id="resumeSkills" rows="4" placeholder="Example: HTML, CSS, JavaScript, React"></textarea>
+
+                <h3 style="margin-top:15px;">Target Job Description Skills</h3>
+                <textarea id="jdSkills" rows="4"
+                    placeholder="Example: React, Node.js, REST API, AWS, System Design"></textarea>
+
+                <button class="primary" onclick="analyze()">Analyze Profile</button>
+            </div>
+
+            <div class="card">
+                <h2>Readiness Score</h2>
+                <h1 id="readiness">0%</h1>
+                <canvas id="radarChart"></canvas>
+            </div>
+        </div>
+
+        <!-- ROLE PROBABILITY -->
+        <div id="roles" class="section hidden">
+            <div class="card">
+                <h2>Role Probability</h2>
+                <div id="roleBars"></div>
+            </div>
+        </div>
+
+        <!-- MISSING SKILLS -->
+        <div id="skills" class="section hidden">
+            <div class="card">
+                <h2>Missing Skills</h2>
+                <div id="missingSkills"></div>
+            </div>
+        </div>
+
+        <!-- IMPROVEMENT -->
+        <div id="improve" class="section hidden">
+            <div class="card">
+                <h2>Improvement Plan</h2>
+                <ul id="improveList"></ul>
+            </div>
+        </div>
+
+        <!-- JOBS -->
+        <div id="jobs" class="section hidden">
+            <div class="card">
+                <h2>Recommended Jobs</h2>
+                <div id="jobList"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const nav = document.querySelectorAll(".nav");
+        const sections = document.querySelectorAll(".section");
+
+        nav.forEach(btn => {
+            btn.onclick = () => {
+                nav.forEach(b => b.classList.remove("active"));
+                btn.classList.add("active");
+                sections.forEach(sec => sec.classList.add("hidden"));
+                document.getElementById(btn.dataset.target).classList.remove("hidden");
+            }
+        });
+
+        let chart;
+
+        function analyze() {
+            const resume = document.getElementById("resumeSkills")
+                .value.toLowerCase().split(",");
+            const jd = document.getElementById("jdSkills")
+                .value.toLowerCase().split(",");
+
+            const cleanResume = resume.map(s => s.trim());
+            const cleanJD = jd.map(s => s.trim());
+
+            const missing = cleanJD.filter(skill => !cleanResume.includes(skill));
+            const match = Math.round(((cleanJD.length - missing.length) / cleanJD.length) * 100);
+
+            document.getElementById("readiness").innerText = match + "%";
+
+            generateMissing(missing);
+            generateImprovement(missing);
+            generateRoles(match);
+            generateJobs(match);
+            generateRadar(match, cleanResume.length);
+        }
+
+        function generateMissing(missing) {
+            const div = document.getElementById("missingSkills");
+            div.innerHTML = "";
+            missing.forEach(skill => {
+                const span = document.createElement("span");
+                span.className = "skill";
+                span.innerText = skill;
+                div.appendChild(span);
+            });
+        }
+
+        function generateImprovement(missing) {
+            const list = document.getElementById("improveList");
+            list.innerHTML = "";
+            if (missing.length === 0) {
+                list.innerHTML = "<li>Your profile is well aligned.</li>";
+                return;
+            }
+            missing.forEach(skill => {
+                const li = document.createElement("li");
+                li.innerText = `Build a project using ${skill} and add measurable results in resume.`;
+                list.appendChild(li);
+            });
+        }
+
+        function generateRoles(score) {
+            const roles = {
+                "Frontend Developer": score + 5,
+                "Full Stack Developer": score,
+                "Backend Developer": score - 15,
+                "DevOps Engineer": score - 25
+            };
+
+            const div = document.getElementById("roleBars");
+            div.innerHTML = "";
+            for (let role in roles) {
+                let percent = Math.max(0, Math.min(100, roles[role]));
+                div.innerHTML += `
+      <p>${role} (${percent}%)</p>
+      <div class="bar">
+        <div class="bar-fill" style="width:${percent}%"></div>
+      </div>
+    `;
+            }
+        }
+
+        function generateJobs(score) {
+            const jobs = ["Frontend Dev", "Full Stack Dev", "SDE Intern", "React Developer", "Junior Engineer"];
+            const div = document.getElementById("jobList");
+            div.innerHTML = "";
+            jobs.forEach(job => {
+                div.innerHTML += `
+      <div class="job-card">
+        <h4>${job}</h4>
+        <p>Match Score: ${score}%</p>
+        <a href="https://www.linkedin.com/jobs/" target="_blank">
+        <button class="primary">Apply Now</button>
+        </a>
+      </div>
+    `;
+            });
+        }
+
+        function generateRadar(score, skillCount) {
+            if (chart) chart.destroy();
+
+            const ctx = document.getElementById("radarChart");
+            chart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ["Skills", "Experience", "Projects", "ATS", "Communication"],
+                    datasets: [{
+                        label: "Profile Strength",
+                        data: [
+                            skillCount * 10,
+                            score,
+                            score - 10,
+                            score - 5,
+                            70
+                        ],
+                        backgroundColor: "rgba(56,189,248,0.3)",
+                        borderColor: "#38bdf8"
+                    }]
+                },
+                options: {
+                    scales: { r: { min: 0, max: 100 } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+    </script>
+
+</body>
+
+</html>
